@@ -2,7 +2,7 @@
 
 AgroText определяет тему русскоязычной научной статьи по заголовку и аннотации. Приложение сравнивает три рубрики и показывает, какую из них выбрала нейросеть.
 
-**[Открыть AgroText в браузере](https://evtulyaa.github.io/AgroText.-.-/AgroText.html)**
+**[Открыть AgroText в браузере](https://evtulyaa.github.io/AgroText/AgroText.html)**
 
 ## Как проверить статью
 
