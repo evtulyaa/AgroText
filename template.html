@@ -1,0 +1,54 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AgroText · Классификация публикаций</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5ee;color:#153e34;font:16px/1.5 system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:3vw}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #cad7cc;padding-bottom:18px}strong{font-size:23px;letter-spacing:-1px}small,footer,p{color:#50695f}h1{font:normal clamp(32px,4vw,48px) Georgia;margin:38px 0 8px}p{margin:0 0 24px}article{display:grid;grid-template-columns:1.28fr 1fr;gap:20px}section{border-radius:20px;background:white;padding:clamp(18px,2.4vw,32px);border:1px solid #e1e6dc}aside{background:#123f35;color:white;border-radius:20px;padding:30px}aside small{color:#c3dace}label{font-weight:600;display:block}input,textarea{width:100%;font:inherit;padding:12px;border:1px solid #bccdc3;border-radius:10px;margin:6px 0 18px;resize:vertical;color:inherit}textarea{min-height:188px}button{border:0;font:inherit;color:#145545;background:#edf4e9;border-radius:9px;padding:8px 12px;cursor:pointer}button:hover{filter:brightness(.93)}button.primary{color:white;background:#12604a;padding:12px 20px;font-weight:600}nav{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 24px;font-size:14px}h2{font:normal 29px/1.2 Georgia;margin:18px 0 32px;color:#dcf6aa}.bar{height:8px;background:#356255;border-radius:10px;margin:10px 0 24px;overflow:hidden}.bar div{height:100%;background:#c9ec82}.name{display:flex;justify-content:space-between;gap:10px;font-size:15px}footer{margin:22px 0;font-size:13px}#msg{color:#963e1a}svg{vertical-align:middle;margin-right:8px} @media(max-width:800px){article{grid-template-columns:1fr}main{padding:18px}}
+</style>
+<main><header><strong><svg width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#165845"/><path d="M16 27V12M16 21Q4 20 5 10Q15 11 16 21M16 16Q15 5 27 5Q27 14 16 16" stroke="#dcf6aa" fill="#dcf6aa"/></svg>AgroText</strong><small>● Работает локально</small></header>
+<h1>К какой теме относится статья?</h1><p>Введите заголовок и аннотацию на русском языке или выберите учебный пример.</p>
+<article><section><small>Примеры для проверки</small><nav><button>Озимая пшеница</button><button>Молочная ферма</button><button>Диагностика</button></nav>
+<label for="title">Заголовок</label><input id="title" placeholder="Название публикации"><label for="abstract">Аннотация</label><textarea id="abstract" placeholder="Вставьте текст исследования…"></textarea>
+<div id="msg" role="alert"></div><div class="row"><button id="run" class="primary">Определить тему →</button><button id="clear">Очистить</button></div></section>
+<aside aria-live="polite"><small>ПРОГНОЗ НЕЙРОСЕТИ</small><h2 id="answer"></h2><div id="bars"></div><small>Оценки показывают, как модель распределяет вес между тремя темами. Даже высокий балл не гарантирует правильный ответ. Программа рассчитана на аграрные статьи.</small></aside></article>
+<footer><span>RuSciBench · Русскоязычные аграрные публикации</span><span>TF-IDF · MLP 128 / 64 / 32</span></footer></main>
+<script>
+const model=MODEL_DATA;
+const index=new Map(model.words.map((s,i)=>[s,i]));
+const W=model.weights.map(b=>new Float32Array(Uint8Array.from(atob(b),c=>c.charCodeAt(0)).buffer));
+function predict(text){
+ const count=new Map();
+ for(const token of text.toLowerCase().replaceAll('ё','е').match(/[\p{L}\p{N}_]{2,}/gu)||[]){
+  const i=index.get(token);if(i!==undefined)count.set(i,(count.get(i)||0)+1)
+ }
+ if(!count.size)return null;
+ let v=Array.from(count,([i,n])=>[i,(1+Math.log(n))*model.idf[i]]);
+ const norm=Math.sqrt(v.reduce((a,[i,x])=>a+x*x,0));
+ for(const item of v)item[1]/=norm;
+ for(let l=0;l<W.length;l++){
+  const z=model.biases[l].slice();
+  for(const [i,x] of v)for(let j=0;j<z.length;j++)z[j]+=x*W[l][i*z.length+j];
+  if(l===W.length-1){
+   const e=z.map(x=>Math.exp(x-Math.max(...z)));const sum=e.reduce((a,b)=>a+b);
+   return e.map(x=>x/sum)
+  }
+  v=z.map((x,i)=>[i,x]).filter(pair=>pair[1]>0)
+ }
+}
+const el=id=>document.getElementById(id);
+function render(p){
+ el('msg').textContent='';
+ el('answer').textContent=p?model.labels[p.indexOf(Math.max(...p))]:'Здесь появится тема статьи';
+ el('bars').innerHTML=model.labels.map((label,i)=>'<div class="name"><span>'+label+'</span><b>'+(p?(100*p[i]).toFixed(1).replace('.',',')+'%':'—')+'</b></div><div class="bar"><div style="width:'+(p?100*p[i]:0)+'%"></div></div>').join('')
+}
+function run(){
+ const a=el('abstract').value.trim(),t=el('title').value.trim();
+ const p=a?predict(t+' '+a):null;render(p);
+ if(!p)el('msg').textContent=a?'Нет знакомых модели слов. Попробуйте более подробный текст.':'Добавьте аннотацию.';
+}
+const examples=[
+['Влияние удобрений на урожайность озимой пшеницы','В полевых опытах изучали влияние доз азотных удобрений на урожайность озимой пшеницы. Оценивали содержание белка в зерне, массу зерна и продуктивность растений при разных сроках посева.'],
+['Молочная продуктивность коров при изменении рациона','Исследовали влияние кормовых добавок на молочную продуктивность коров черно-пестрой породы. В двух группах сравнивали удой за лактацию, содержание жира и белка в молоке, затраты кормов.'],
+['Диагностика инфекционных заболеваний у собак','Изучены клинические признаки и методы диагностики парвовирусного энтерита у собак. Исследовали пробы крови больных животных. Оценивали эффективность лечения и профилактики заболевания в ветеринарной клинике.']];
+document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{[el('title').value,el('abstract').value]=examples[i];run()});
+el('run').onclick=run;el('clear').onclick=()=>{el('title').value=el('abstract').value='';render(null)};
+for(const id of ['title','abstract'])el(id).oninput=()=>render(null);
+render(null);
+</script></html>
